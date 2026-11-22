@@ -1,0 +1,15 @@
+name = "ravenswatcher-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Request logs can carry client IPs; the privacy design keeps none.
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ravenswatcher"
+# Placeholder until a remote database is created. Local dev and
+# `wrangler d1 migrations apply --local` do not need a real id.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

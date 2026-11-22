@@ -1,0 +1,20 @@
+{
+  "name": "ravenswatcher-server",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Ravenswatcher community backend (Cloudflare Worker + D1). Not part of the desktop app build.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --no-warnings --test \"test/**/*.test.ts\"",
+    "db:migrate:local": "wrangler d1 migrations apply ravenswatcher --local",
+    "dev": "wrangler dev --local"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261119.1",
+    "@types/node": "^22.20.5",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.165.0"
+  }
+}

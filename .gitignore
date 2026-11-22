@@ -149,3 +149,7 @@
 /app/web/tsconfig.tsbuildinfo
 /app/web/app.js
 /app/web/app.js.map
+
+# Community backend (server/): dependencies and Wrangler local state.
+/server/node_modules/
+/server/.wrangler/
