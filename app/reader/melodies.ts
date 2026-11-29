@@ -37,11 +37,13 @@ const HERO_ENTITY_OFFSET = 0x08;
 const ENTITY_CONTEXT_OFFSET = 0x30;
 const CONTEXT_GUIDS_OFFSET = 0x760;
 // The linked array is a {ptr, u32 count, u32 capacity} vector. The October
-// 2026 game update moved it 0x18 later (was 0x13a0 / 0x13a8); the old slot now
-// holds another vector's {count, capacity} pair, 0x800000001, which is why a
-// stale offset reads as a non-pointer rather than as null.
-const HERO_LINKED_MELODIES_OFFSET = 0x13b8;
-const HERO_LINKED_COUNT_OFFSET = 0x13c0;
+// 2026 game update moved it 0x18 later (was 0x13a0 / 0x13a8), and the November
+// 2026 update moved it another 0x18 later (0x13b8 -> 0x13d0, along with the
+// note counter POD at 0x1da8 -> 0x1dc0). A stale offset reads as a non-pointer
+// rather than as null.
+const HERO_LINKED_MELODIES_OFFSET = 0x13d0;
+const HERO_LINKED_COUNT_OFFSET = 0x13d8;
+const HERO_NOTE_DATA_OFFSET = 0x1dc0;
 const MELODY_LIFECYCLE_OFFSET = 0x68;
 
 const BASE_CPNT_ENTITY_OFFSET = 0x08;
@@ -532,7 +534,7 @@ export interface MelodyProgress { readonly earned: number | null; readonly requi
 
 /** The same uint16 event counter read by the game's melody completion handler. */
 export function readHeroNoteCount(proc: MelodySource, hero: number): number | null {
-  const data = proc.readPtr(hero + 0x1da8);
+  const data = proc.readPtr(hero + HERO_NOTE_DATA_OFFSET);
   if (!data) return null;
   const header = proc.read(data + 0x48, 16);
   if (!header || header.length !== 16) return null;
@@ -630,6 +632,7 @@ export {
   CONTEXT_GUIDS_OFFSET,
   HERO_LINKED_MELODIES_OFFSET,
   HERO_LINKED_COUNT_OFFSET,
+  HERO_NOTE_DATA_OFFSET,
   MELODY_LIFECYCLE_OFFSET,
   BASE_CPNT_ENTITY_OFFSET,
   ENTITY_B_OBJECT_OFFSET,

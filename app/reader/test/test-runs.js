@@ -157,6 +157,27 @@ function testTalents() {
   // A secondary-vtable hit on the settings is not a definition.
   f = runFixture(); f.ptr(f.settings[1] + 0x18, 0);
   assert.throws(() => talentsOf(f), /expected one Hero_Fixture definition/);
+
+  // Update-layer talents (e.g. Hero_Red_Update6 inheriting from Hero_Red):
+  // - a talent defined only on the exact _UpdateN owner resolves cleanly,
+  // - a talent overridden on both exact and base owners prefers the exact owner
+  //   (matching the live runtime) instead of throwing on duplicate.
+  f = runFixture();
+  const exactOwner = 0x5A000;
+  f.str(exactOwner + 8, 'Hero_Fixture_Update6');
+  // Talent 1 exists ONLY on Hero_Fixture_Update6.
+  f.ptr(f.settings[0] + 0x48, exactOwner);
+  // Talent 2 exists on BOTH Hero_Fixture (settings[1]) and Hero_Fixture_Update6 (overrideDef).
+  const overrideDef = 0x5B000;
+  f.classes.set(overrideDef, C.settings); f.ptr(overrideDef + 0x18, overrideDef); f.guid(overrideDef + 0x88, 2);
+  f.ptr(overrideDef + 0x48, exactOwner);
+  f.str(overrideDef + 0xE8, 'Skill_Fixture_2_Override'); f.ptr(overrideDef + 0x1E8, f.payloads[1]);
+  f.settings.push(overrideDef);
+  assert.deepStrictEqual(talentsOf(f).map(t => [t.name, t.key]), [
+    ['Talent Épic', 'Skill_Fixture_2_Override'],
+    ['Talent 1', 'Skill_Fixture_1'],
+    ['Delegated Ultimate', 'Skill_Fixture_3'],
+  ], 'update-layer definitions resolve and override base definitions');
 }
 
 function testTalentDescriptions() {
