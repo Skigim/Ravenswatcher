@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9 — 2026-11-29
+
+* Restored the Live readout after the November 23 Ravenswatch patch.
+
 ## 0.1.8 — 2026-11-17
 
 * Restored the Live readout after the latest Ravenswatch patch. Updated the value-binding and game scene addresses used to detect the run and read map entries.
