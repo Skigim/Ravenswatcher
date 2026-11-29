@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.10 — 2026-11-29
+
+* Fixed melody state and note progress tracking after the November Ravenswatch updates (`oCDtEntityCpntHeroController` shifted by `+0x18`).
+* Fixed run-history talent recording for heroes with update-layer talent overrides (such as Scarlet's `Hero_Red_Update6` talents).
+
 ## 0.1.9 — 2026-11-29
 
 * Restored the Live readout after the November 23 Ravenswatch patch.

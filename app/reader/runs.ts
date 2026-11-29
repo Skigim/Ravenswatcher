@@ -367,7 +367,9 @@ export function readTalents(
   runtimes: readonly number[],
 ): Talent[] {
   if (classOf(record) !== RUN_CLASSES.record) throw new Error('wrong run record class');
-  const owner = 'Hero_' + heroCode(stringAt(proc, record + RECORD.heroDefinition, 512));
+  const definition = stringAt(proc, record + RECORD.heroDefinition, 512);
+  const exactOwner = 'Hero_' + (definition.split(/[\\/]/).pop() ?? '').replace(/\.herodef\.ot$/i, '');
+  const owner = 'Hero_' + heroCode(definition);
 
   const persistent = vectorAt(proc, record + RECORD.persistent, 512);
   const byGuid = new Map<string, number>();
@@ -390,21 +392,30 @@ export function readTalents(
   for (let i = 0; i < chosen.count; i++) selected.push(guidAt(proc, chosen.ptr + i * 16));
   if (new Set(selected).size !== selected.length) throw new Error('duplicate chosen talent GUID');
 
-  const definitions = new Map<string, number[]>(selected.map(g => [g, []]));
+  // Heroes with an update layer (e.g. Heroes\Red_Update6.herodef.ot ->
+  // Hero_Red_Update6 inheriting from Hero_Red) can add or override talents on
+  // the exact-owner entity. Prefer the exact-owner definition when present and
+  // fall back to the base hero owner for inherited talents.
+  const exactDefinitions = new Map<string, number[]>(selected.map(g => [g, []]));
+  const baseDefinitions = new Map<string, number[]>(selected.map(g => [g, []]));
   for (const addr of settings) {
     if (classOf(addr) !== RUN_CLASSES.settings) continue;
     if (ptr(proc, addr + 0x18) !== addr) continue;
-    const list = definitions.get(guidAt(proc, addr + 0x88));
-    if (!list) continue;
+    const guid = guidAt(proc, addr + 0x88);
+    const exactList = exactDefinitions.get(guid);
+    if (!exactList) continue;
     const ownerSettings = ptr(proc, addr + 0x48);
-    if (!ownerSettings || stringAt(proc, ownerSettings + 8, 256) !== owner) continue;
-    list.push(addr);
+    if (!ownerSettings) continue;
+    const ownerName = stringAt(proc, ownerSettings + 8, 256);
+    if (ownerName === exactOwner) exactList.push(addr);
+    else if (exactOwner !== owner && ownerName === owner) baseDefinitions.get(guid)?.push(addr);
   }
 
   return selected.map((guid) => {
     const rarityCode = byGuid.get(guid);
     if (rarityCode === undefined) throw new Error(`chosen GUID ${guid} missing from persistent skills`);
-    const candidates = definitions.get(guid) ?? [];
+    const exact = exactDefinitions.get(guid) ?? [];
+    const candidates = exact.length ? exact : (baseDefinitions.get(guid) ?? []);
     const def = candidates.length === 1 ? candidates[0] : undefined;
     if (def === undefined) throw new Error(`expected one ${owner} definition for ${guid}, got ${candidates.length}`);
 

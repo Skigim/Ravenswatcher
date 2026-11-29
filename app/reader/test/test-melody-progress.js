@@ -19,11 +19,11 @@ function fixture() {
     const melodyEntity = at + 0x2800, object = at + 0x2A00, definition = at + 0x3000;
     const data = at + 0x3400, entries = at + 0x3500;
     ptr(at, vtables.heroControllerVt); ptr(at + 8, entity); ptr(entity + 0x30, 0xF00);
-    ptr(at + 0x13B8, array); u32(at + 0x13C0, 1); ptr(array, cpnt);
+    ptr(at + melodies.HERO_LINKED_MELODIES_OFFSET, array); u32(at + melodies.HERO_LINKED_COUNT_OFFSET, 1); ptr(array, cpnt);
     ptr(cpnt, vtables.melodyCpntVt); ptr(cpnt + 8, melodyEntity); u32(cpnt + 0x68, 1);
     ptr(melodyEntity + 0x28, object); bytes.fill(slot + 1, object + 0x1C8, object + 0x1D8);
     ptr(cpnt + 0x168, definition); u32(definition + 0x320, 4);
-    ptr(at + 0x1DA8, data); ptr(data + 0x48, entries); u32(data + 0x50, 1); u32(data + 0x54, 2);
+    ptr(at + melodies.HERO_NOTE_DATA_OFFSET, data); ptr(data + 0x48, entries); u32(data + 0x50, 1); u32(data + 0x54, 2);
     u32(entries + 8, 0xC978D974); bytes.writeUInt16LE(earned, entries + 12);
     bytes.writeUInt16LE(0xFFFF, entries + 14); // adjacent flags must not become part of the count
     return {at, entity, array, cpnt, definition, data, entries};
@@ -45,9 +45,9 @@ function main() {
   assert.strictEqual(melodies.readHeroNoteCount(f.proc, f.one.at), 0, 'missing event means known zero');
   f.u32(f.one.data + 0x50, 0);
   assert.strictEqual(melodies.readHeroNoteCount(f.proc, f.one.at), 0, 'empty readable vector is zero');
-  f.ptr(f.one.at + 0x1DA8, 0);
+  f.ptr(f.one.at + melodies.HERO_NOTE_DATA_OFFSET, 0);
   assert.strictEqual(melodies.readHeroNoteCount(f.proc, f.one.at), null, 'missing POD is unknown');
-  f.ptr(f.one.at + 0x1DA8, 0x30000);
+  f.ptr(f.one.at + melodies.HERO_NOTE_DATA_OFFSET, 0x30000);
   assert.strictEqual(melodies.readHeroNoteCount(f.proc, f.one.at), null, 'unreadable POD is unknown');
 
   f = fixture();
@@ -67,7 +67,7 @@ function main() {
   f.u32(second.definition + 0x320, 5);
   assert.strictEqual(f.read([f.one.at, second.at])[1], null, 'disagreeing requirements are unknown');
   f = fixture(); const other = f.hero(0x9000, 0, 1);
-  f.u32(f.one.at + 0x13C0, 2); f.ptr(f.one.array + 8, other.cpnt);
+  f.u32(f.one.at + melodies.HERO_LINKED_COUNT_OFFSET, 2); f.ptr(f.one.array + 8, other.cpnt);
   assert.deepStrictEqual(f.read([f.one.at], [1, 1, 0]), [null, null, null], 'multiple active melodies never share one count');
   console.log('test-melody-progress: ok');
   return 0;
