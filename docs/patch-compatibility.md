@@ -151,3 +151,19 @@ entries on Dark Hills. The roots were confirmed in a game process started after
 the menu measurement. Sandman offers stayed pending with the shop closed, and
 chapter transitions were not retested. The full Windows test suite passed. The
 local reports are `build/patch-measurements-e04db5c457dd*.json` (not shipped).
+
+Follow-up verification on 2026-11-29 (0.1.10) against the same executable
+(`e04db5c457dd`) found two remaining regressions in melody progress and run
+history:
+
+* `oCDtEntityCpntHeroController` grew by `+0x18`: `HERO_LINKED_MELODIES_OFFSET`
+  moved `0x13b8 -> 0x13d0` (`Ravenswatch.exe+0x3b4f19`),
+  `HERO_LINKED_COUNT_OFFSET` moved `0x13c0 -> 0x13d8`
+  (`Ravenswatch.exe+0x3b4f25`), and `HERO_NOTE_DATA_OFFSET` moved
+  `0x1da8 -> 0x1dc0` (`Ravenswatch.exe+0x2d6639`). Verified live on a Scarlet
+  run with 1 note earned (`Merry Men`, `state: "active"`, `notes_earned: 1`).
+* `readTalents` previously matched only the stripped base hero owner
+  (`Hero_Red`), failing when a run included talents owned by an update-layer
+  entity such as `Hero_Red_Update6` (4 talents on Scarlet, 1 of which exists
+  only on `Hero_Red_Update6`). `readTalents` now prefers exact definition-owner
+  matches and falls back to the base hero owner.
