@@ -129,3 +129,25 @@ Windows.
 Root measurements were taken in one Dark Hills run. Stability across chapter
 transitions and a fresh game process still needs live verification. The local
 measurement report is `build/patch-measurements.json` (not shipped).
+
+## 2026-11-29 measurements (game patch of 2026-11-23)
+
+Measured on Windows on 2026-11-29 against `Ravenswatch.exe`, SHA-256
+`e04db5c457dd301016e2f22d18bd780b368ae9e3a34653fa363457b42dd17a68`.
+
+| Anchor | Previous RVA | Patched RVA | Evidence |
+| --- | --- | --- | --- |
+| Value binding vtable | `0xF126D8` | `0xF126E8` | 445 settings/binding pairs recovered; all share this vtable, and inverse RTTI names the same binding class |
+| Game scene root | `0x14401D0` | unchanged | Points to an RTTI-confirmed game scene; existing chain reaches the tile spawner |
+| Game root | `0x1476C38` | unchanged | Points to an RTTI-confirmed game; existing chain reaches the same scene and tile spawner |
+
+Only `.rdata` moved: the settings, union, scene, game, and binding vtables each
+shifted by `+0x10`. Every candidate `.data` root slot kept its RVA. A uniform
+shift is an observation from this patch, not a rule; measure each anchor.
+
+With the new binding RVA, a fresh reader resolved all 13 tracked values,
+reported `ready=true`, identified the pigs questline, and decoded 14 tile
+entries on Dark Hills. The roots were confirmed in a game process started after
+the menu measurement. Sandman offers stayed pending with the shop closed, and
+chapter transitions were not retested. The full Windows test suite passed. The
+local reports are `build/patch-measurements-e04db5c457dd*.json` (not shipped).
