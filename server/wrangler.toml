@@ -13,3 +13,7 @@ database_name = "ravenswatcher"
 # `wrangler d1 migrations apply --local` do not need a real id.
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
+
+[triggers]
+# Nightly retention prune (180 days) and aggregate snapshot refresh at 04:00 UTC.
+crons = ["0 4 * * *"]

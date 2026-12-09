@@ -15,6 +15,7 @@ type AssetTables = import("../preload-api").AssetTables;
 type HistoryPayload = import("../preload-api").HistoryPayload;
 type HistoryRun = HistoryPayload["runs"][number];
 type HistoryDeletionScope = import("../preload-api").HistoryDeletionScope;
+type TelemetryStatus = import("../telemetry").TelemetryStatus;
 type ConnectionState = "connected" | "loading" | "waiting" | "stale" | "error";
 
 /** The confirmation flow's state: what prepareHistoryDeletion handed back. */
@@ -1868,12 +1869,94 @@ function initHistory(): void {
   setView("history");
 }
 
+let telemetryState: TelemetryStatus | null = null;
+
+function setTelemetryDialogOpen(open: boolean): void {
+  el("telemetry-scrim").hidden = !open;
+  el("telemetry-dialog").hidden = !open;
+  if (open) el("telemetry-accept").focus();
+}
+
+function applyTelemetry(status: TelemetryStatus | null | undefined): void {
+  telemetryState = status || null;
+  const row = el("telemetry-row");
+  const deleteRow = el("telemetry-delete-row");
+  if (!telemetryState) {
+    row.hidden = true;
+    deleteRow.hidden = true;
+    setTelemetryDialogOpen(false);
+    return;
+  }
+  row.hidden = false;
+  el("telemetry-opt-in").setAttribute("aria-checked", telemetryState.optedIn ? "true" : "false");
+  const note = el("telemetry-note");
+  if (telemetryState.optedIn) {
+    const q = telemetryState.queuedCount;
+    note.textContent = q > 0
+      ? `On · ${q} run${q === 1 ? "" : "s"} queued for upload. Raw rows are removed after 180 days.`
+      : "On · Sharing anonymous run summaries. Raw rows are removed after 180 days.";
+  } else {
+    note.textContent = "Off · Nothing is uploaded. Raw rows are removed after 180 days when enabled.";
+  }
+  deleteRow.hidden = !telemetryState.hasInstallToken;
+  setTelemetryDialogOpen(telemetryState.needsConsent);
+}
+
+function submitTelemetryConsent(optIn: boolean, backfill = false): void {
+  const bridge = window.ravenswatch;
+  if (!bridge || typeof bridge.setTelemetryConsent !== "function") {
+    setTelemetryDialogOpen(false);
+    return;
+  }
+  void bridge.setTelemetryConsent({ optIn, backfill }).then(reply => {
+    if (reply && reply.ok) applyTelemetry(reply.status);
+  }).catch(() => {});
+}
+
+function initTelemetry(): void {
+  el("telemetry-accept").addEventListener("click", () => {
+    const backfill = el("telemetry-backfill", HTMLInputElement).checked;
+    submitTelemetryConsent(true, backfill);
+  });
+  el("telemetry-decline").addEventListener("click", () => submitTelemetryConsent(false));
+  el("telemetry-scrim").addEventListener("click", () => submitTelemetryConsent(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !el("telemetry-dialog").hidden) {
+      submitTelemetryConsent(false);
+    }
+  });
+  el("telemetry-opt-in").addEventListener("click", () => {
+    const currentlyOn = el("telemetry-opt-in").getAttribute("aria-checked") === "true";
+    submitTelemetryConsent(!currentlyOn, false);
+  });
+  el("telemetry-delete").addEventListener("click", () => {
+    const bridge = window.ravenswatch;
+    if (!bridge || typeof bridge.deleteTelemetryRuns !== "function") return;
+    const btn = el("telemetry-delete", HTMLButtonElement);
+    const note = el("telemetry-delete-note");
+    btn.disabled = true;
+    void bridge.deleteTelemetryRuns().then(reply => {
+      if (reply && reply.ok) {
+        applyTelemetry(reply.status);
+        note.textContent = "Uploaded runs deleted. Aggregates already computed are not recomputed.";
+      } else {
+        note.textContent = reply && !reply.ok ? reply.error : "Deletion failed.";
+      }
+    }).catch(() => {
+      note.textContent = "Deletion failed.";
+    }).finally(() => {
+      btn.disabled = false;
+    });
+  });
+}
+
 // State is pushed over IPC from the sidecar; the page never touches the
 // network. Without the bridge there is no other source -- that is only
 // ever a fault, and it gets its own screen; see renderNoTransport().
 initTip();
 initTileDone();
 initSettings();
+initTelemetry();
 initCoopConsent();
 initUpdateBar();
 initHistoryDeletion();
@@ -1901,6 +1984,9 @@ if (ELECTRON_TRANSPORT && transport) {
   }
   if (typeof transport.onHistory === "function") {
     transport.onHistory(applyHistory);
+  }
+  if (typeof transport.onTelemetry === "function") {
+    transport.onTelemetry(applyTelemetry);
   }
 } else {
   renderNoTransport();

@@ -45,6 +45,7 @@ const SUITES = [
   ['test-linux-backend', () => require('./test-linux-backend').main()],
   ['test-case-path', () => require('./test-case-path').main()],
   ['test-history-deletion', () => require('./test-history-deletion').main()],
+  ['test-telemetry', () => require('./test-telemetry').main()],
 ];
 
 // Suites that need a real or fake WINDOWS process: they attach through
