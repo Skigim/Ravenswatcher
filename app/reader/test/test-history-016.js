@@ -50,6 +50,13 @@ function main() {
     const reloaded = loadHistory(file);
     assert.strictEqual(reloaded.skipped, 0);
     assert.deepStrictEqual(reloaded.runs, [...stored, added], 'old runs and the new one are all present');
+
+    const migrated = new DatabaseSync(file, { readOnly: true });
+    try {
+      assert.strictEqual(migrated.prepare('PRAGMA user_version').get().user_version, 2, '0.1.6 DB migrates cleanly to user_version 2');
+      const queueTable = migrated.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'upload_queue'").get();
+      assert.ok(queueTable, 'upload_queue table exists after migration');
+    } finally { migrated.close(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   console.log('test-history-016: ok (0.1.6 database)');
   return 0;

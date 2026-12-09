@@ -19,6 +19,14 @@ export interface History {
   skipped: number;
 }
 
+export interface QueuedUpload {
+  id: number;
+  runId: number | null;
+  consent: number;
+  queuedAt: number;
+  payload: string;
+}
+
 function isRun(x: unknown): x is StoredRun {
   if (typeof x !== 'object' || x === null) return false;
   const r = x as Record<string, unknown>;
@@ -30,8 +38,8 @@ function open(file: string): DatabaseSync {
   const db = new DatabaseSync(file);
   try {
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;');
-    const version = db.prepare('PRAGMA user_version').get()?.user_version;
-    if (version !== 0 && version !== 1) {
+    const version = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
+    if (version !== 0 && version !== 1 && version !== 2) {
       throw new Error(`unsupported history database version ${version}`);
     }
     if (version === 0) {
@@ -46,6 +54,18 @@ function open(file: string): DatabaseSync {
           summary_json TEXT NOT NULL CHECK(json_valid(summary_json))
         );
         PRAGMA user_version = 1;
+      `);
+    }
+    if (version < 2) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS upload_queue (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          run_id INTEGER UNIQUE,
+          consent INTEGER NOT NULL,
+          queued_at INTEGER NOT NULL,
+          payload_json TEXT NOT NULL CHECK(json_valid(payload_json))
+        );
+        PRAGMA user_version = 2;
       `);
     }
     return db;
@@ -149,6 +169,81 @@ export function clearHistory(file: string, history: History): void {
   }
   history.runs = [];
   history.skipped = 0;
+}
+
+/** Queue a pre-built telemetry payload for upload; ignores duplicate run_id. */
+export function enqueueUpload(
+  file: string,
+  runId: number | null,
+  consent: number,
+  payloadJson: string,
+  nowMs: number = Date.now(),
+): boolean {
+  const db = open(file);
+  try {
+    const result = db.prepare(
+      `INSERT OR IGNORE INTO upload_queue (run_id, consent, queued_at, payload_json)
+       VALUES (?, ?, ?, ?)`,
+    ).run(runId, consent, nowMs, payloadJson);
+    return result.changes !== 0;
+  } finally {
+    db.close();
+  }
+}
+
+export function listQueuedUploads(file: string): QueuedUpload[] {
+  const db = open(file);
+  try {
+    return db.prepare(
+      'SELECT id, run_id, consent, queued_at, payload_json FROM upload_queue ORDER BY id',
+    ).all().map((row) => ({
+      id: Number(row.id),
+      runId: row.run_id === null || row.run_id === undefined ? null : Number(row.run_id),
+      consent: Number(row.consent),
+      queuedAt: Number(row.queued_at),
+      payload: String(row.payload_json),
+    }));
+  } finally {
+    db.close();
+  }
+}
+
+export function deleteQueuedUpload(file: string, id: number): void {
+  const db = open(file);
+  try {
+    db.prepare('DELETE FROM upload_queue WHERE id = ?').run(id);
+  } finally {
+    db.close();
+  }
+}
+
+/** Drop rows older than maxAgeMs or queued under a different consent version. */
+export function pruneQueuedUploads(
+  file: string,
+  maxAgeMs: number,
+  currentConsent: number,
+  nowMs: number = Date.now(),
+): number {
+  const db = open(file);
+  try {
+    const cutoff = nowMs - maxAgeMs;
+    const res = db.prepare(
+      'DELETE FROM upload_queue WHERE queued_at < ? OR consent != ?',
+    ).run(cutoff, currentConsent);
+    return Number(res.changes);
+  } finally {
+    db.close();
+  }
+}
+
+/** Drop every queued upload (called on opt-out or remote deletion). */
+export function clearUploadQueue(file: string): void {
+  const db = open(file);
+  try {
+    db.exec('DELETE FROM upload_queue');
+  } finally {
+    db.close();
+  }
 }
 
 type DeletionScope = 'single' | 'selected' | 'all';

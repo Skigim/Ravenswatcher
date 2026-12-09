@@ -90,6 +90,20 @@ function exactKeys(field: string, x: unknown, keys: readonly string[]): Record<s
   return x;
 }
 
+export type InstallValidation =
+  | { ok: true; install: string }
+  | { ok: false; field: string; reason: string };
+
+export function validateInstallDelete(body: unknown): InstallValidation {
+  try {
+    const p = exactKeys('payload', body, ['install']);
+    return { ok: true, install: text('install', p.install, INSTALL) };
+  } catch (e) {
+    if (e instanceof Reject) return { ok: false, field: e.field, reason: e.message };
+    throw e;
+  }
+}
+
 export function validateRun(body: unknown): Validation {
   try {
     const p = exactKeys('payload', body, FIELDS);

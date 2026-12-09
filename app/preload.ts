@@ -33,6 +33,7 @@ const ASSETS_CHANNEL = 'readout:assets';
 const UPDATE_CHANNEL = 'readout:update';
 const HISTORY_CHANNEL = 'readout:history';
 const WINDOW_STATE_CHANNEL = 'readout:window-state';
+const TELEMETRY_CHANNEL = 'readout:telemetry';
 
 function subscribe<T>(channel: string): Subscribe<T> {
   return (callback) => {
@@ -82,6 +83,11 @@ const api: RavenswatchApi = {
   // callback({maximized, focused, fullScreen}) fires on maximize, unmaximize,
   // focus, blur and entering or leaving full screen.
   onWindowState: subscribe(WINDOW_STATE_CHANNEL),
+
+  // Opt-in anonymous run telemetry status and controls.
+  onTelemetry: subscribe(TELEMETRY_CHANNEL),
+  setTelemetryConsent: (input) => ipcRenderer.invoke('readout:telemetry-set-consent', input),
+  deleteTelemetryRuns: () => ipcRenderer.invoke('readout:telemetry-delete-runs'),
 };
 
 contextBridge.exposeInMainWorld('ravenswatch', api);

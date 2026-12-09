@@ -4,6 +4,7 @@
 // cannot require a shared module), so they are deliberately not exported here.
 import type { StoredRun } from './history';
 import type { SidecarFrame } from './sidecar-frame';
+import type { TelemetryStatus } from './telemetry';
 
 /** Returned by every subscription; call it to stop listening. */
 export type Unsubscribe = () => void;
@@ -70,6 +71,9 @@ export type ConfirmHistoryDeletionResult =
 
 export type CancelHistoryDeletionResult = { ok: true } | IpcFailure;
 
+export interface SetTelemetryConsentRequest { optIn: boolean; backfill?: boolean }
+export type TelemetryResult = { ok: true; status: TelemetryStatus } | IpcFailure;
+
 /** What the page may ask the main window to do. Anything else is refused. */
 export type WindowAction = 'minimize' | 'toggle-maximize' | 'close';
 
@@ -103,4 +107,8 @@ export interface RavenswatchApi {
   getWindowState(): Promise<WindowStateResult>;
   /** Fires on maximize, unmaximize, focus, blur and entering or leaving full screen. */
   onWindowState: Subscribe<WindowState>;
+  /** Fires on load and whenever telemetry consent or queue count changes. */
+  onTelemetry: Subscribe<TelemetryStatus>;
+  setTelemetryConsent(input: SetTelemetryConsentRequest): Promise<TelemetryResult>;
+  deleteTelemetryRuns(): Promise<TelemetryResult>;
 }

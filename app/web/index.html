@@ -192,6 +192,22 @@
       <output class="slider-value" id="tile-cols-value" for="tile-cols">5</output>
     </div>
   </div>
+  <div class="settings-row" id="telemetry-row" hidden>
+    <div>
+      <div class="settings-label">Community stats</div>
+      <div class="settings-note" id="telemetry-note">Off by default. Shares anonymous run summaries; raw rows are removed after 180 days.</div>
+    </div>
+    <button class="switch" id="telemetry-opt-in" type="button" role="switch" aria-label="Share anonymous run stats" aria-checked="false">
+      <span class="switch-on">On</span><span class="switch-off">Off</span>
+    </button>
+  </div>
+  <div class="settings-row" id="telemetry-delete-row" hidden>
+    <div>
+      <div class="settings-label">Uploaded runs</div>
+      <div class="settings-note" id="telemetry-delete-note">Remove runs uploaded from this install.</div>
+    </div>
+    <button class="history-action history-danger" id="telemetry-delete" type="button">Delete my uploaded runs</button>
+  </div>
   <!-- Ignores skip and dismiss on purpose: the download stays reachable
        here after the bar is gone. -->
   <div class="settings-row">
@@ -208,6 +224,23 @@
   <div class="settings-foot">
     <div class="settings-note">Enjoying the tool?</div>
     <a class="coffee" id="coffee" href="https://ko-fi.com/skigim" target="_blank" rel="noopener">Support on Ko-fi</a>
+  </div>
+</aside>
+
+<div class="settings-scrim" id="telemetry-scrim" hidden></div>
+<aside class="coop-dialog" id="telemetry-dialog" role="dialog" aria-labelledby="telemetry-headline" hidden>
+  <div class="coop-head"><div class="kicker" id="telemetry-headline">Share anonymous run stats?</div></div>
+  <div class="coop-body">
+    <p>Ravenswatcher can share anonymous summaries of completed runs (hero, difficulty, outcome, chapter, playtime rounded to 10 s, level, talents, items, melodies, and ISO week) to power community pick-rate and win-rate stats.</p>
+    <p><strong>Never sent:</strong> your name, Steam ID, IP address, exact play times, damage/score blocks, or machine details. Raw rows are deleted after 180 days, and you can turn this off or delete your uploaded runs anytime in Settings.</p>
+    <label class="history-select-all">
+      <input id="telemetry-backfill" type="checkbox">
+      Also upload my existing run history (one-time)
+    </label>
+  </div>
+  <div class="coop-actions">
+    <button class="coop-btn coop-btn-primary" id="telemetry-accept" type="button">Share anonymous run stats</button>
+    <button class="coop-btn" id="telemetry-decline" type="button">No thanks</button>
   </div>
 </aside>
 
