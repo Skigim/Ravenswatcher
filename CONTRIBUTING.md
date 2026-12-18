@@ -15,9 +15,9 @@ number to the measurement that produced it.
 ## Fork and branch
 
 Contribute through a fork of [Skigim/Ravenswatcher](https://github.com/Skigim/Ravenswatcher)
-and a pull request to the current release branch, **`release/0.1.8`**. Base your
-work on that branch and select it explicitly as the PR target. When the next
-release starts, update the branch named here to the new active release branch.
+and a pull request to the current release branch, `release/<version>`. The
+current one is the newest `release/*` branch on GitHub. Base your work on that
+branch and select it explicitly as the PR target.
 
 1. Fork the repository on GitHub into your own account.
 2. Clone your fork and add the original repository as `upstream`. Replace
@@ -28,10 +28,11 @@ release starts, update the branch named here to the new active release branch.
    cd Ravenswatcher
    git remote add upstream https://github.com/Skigim/Ravenswatcher.git
    git fetch upstream
-   git switch --create my-change --no-track upstream/release/0.1.8
+   git switch --create my-change --no-track upstream/release/<version>
    ```
 
-   Choose a descriptive branch name in place of `my-change`. Keep each branch
+   Replace `<version>` with the current release version, and choose a
+   descriptive branch name in place of `my-change`. Keep each branch
    focused on one fix or feature.
 
 3. Make your changes, following the conventions below. From `app/`, run
@@ -53,7 +54,7 @@ release starts, update the branch named here to the new active release branch.
 On GitHub, open a pull request with these settings:
 
 - **Base repository:** `Skigim/Ravenswatcher`
-- **Base branch:** `release/0.1.8`
+- **Base branch:** the current release branch, `release/<version>`
 - **Head repository:** your fork
 - **Compare branch:** your change branch
 
@@ -67,7 +68,7 @@ With your changes committed and your change branch checked out, run:
 
 ```powershell
 git fetch upstream
-git merge upstream/release/0.1.8
+git merge upstream/release/<version>
 git push
 ```
 
