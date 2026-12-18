@@ -127,6 +127,21 @@ function guidAt(proc: ByteSource, addr: number): string {
   return bytes(proc, addr, 16).toString('hex');
 }
 
+/**
+ * Convert a 16-byte memory-order GUID (32 hex chars, little-endian first three
+ * groups) into canonical lowercase hyphenated text form.
+ */
+export function formatGuid(rawHex: string): string {
+  const h = rawHex.toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(h)) throw new Error(`invalid memory-order GUID: ${rawHex}`);
+  const g1 = h.slice(6, 8) + h.slice(4, 6) + h.slice(2, 4) + h.slice(0, 2);
+  const g2 = h.slice(10, 12) + h.slice(8, 10);
+  const g3 = h.slice(14, 16) + h.slice(12, 14);
+  const g4 = h.slice(16, 20);
+  const g5 = h.slice(20, 32);
+  return `${g1}-${g2}-${g3}-${g4}-${g5}`;
+}
+
 /** A game string header: data pointer, byte length (high bit is a flag), capacity. */
 export function stringAt(proc: ByteSource, field: number, maxLength = 1024): string {
   const header = bytes(proc, field, 16);
@@ -286,6 +301,8 @@ export interface Talent {
   name: string;
   /** Internal skill name from the settings, for example Skill_Kintaro_Dash. */
   key: string;
+  /** Canonical lowercase hyphenated skill GUID; absent on pre-1.0 saved runs. */
+  guid?: string;
   rarity: string | null;
   rarity_code: number;
   /** Already formatted by the game, including current numbers and markup. */
@@ -435,7 +452,7 @@ export function readTalents(
       if (only === undefined) throw new Error(`talent name unavailable or ambiguous for ${guid}`);
       name = only;
     }
-    return { name, key: stringAt(proc, def + 0xE8, 256), rarity: RARITY[rarityCode] ?? null, rarity_code: rarityCode,
+    return { name, key: stringAt(proc, def + 0xE8, 256), guid: formatGuid(guid), rarity: RARITY[rarityCode] ?? null, rarity_code: rarityCode,
       description: talentDescription(proc, def, classOf, runtimes) };
   });
 }

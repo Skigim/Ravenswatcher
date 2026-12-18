@@ -34,6 +34,7 @@ import type { UpdateCheck } from './update';
 import { RunSharer } from './share';
 import { HISTORY_FILE, loadHistory, appendRun, deleteRuns, clearHistory, HistoryDeletion } from './history';
 import type { History } from './history';
+import { TelemetryManager } from './telemetry';
 import type { SidecarFrame } from './sidecar-frame';
 import type { WindowAction, WindowState } from './preload-api';
 
@@ -140,6 +141,7 @@ const ASSETS_CHANNEL = 'readout:assets';
 const UPDATE_CHANNEL = 'readout:update';
 const HISTORY_CHANNEL = 'readout:history';
 const WINDOW_STATE_CHANNEL = 'readout:window-state';
+const TELEMETRY_CHANNEL = 'readout:telemetry';
 
 let mainWindow: BrowserWindow | null = null;
 let rendererReady = false;
@@ -156,9 +158,15 @@ let updateInfo: UpdateCheck | null = null;
 // whole list cannot be applied out of order the way a delta could.
 let HISTORY_PATH: string | null = null;
 let history: History = { runs: [], skipped: 0 };
+let telemetry: TelemetryManager | null = null;
 
 function sendHistory(): void {
   sendToRenderer(HISTORY_CHANNEL, history);
+}
+
+function sendTelemetry(): void {
+  if (!telemetry) return;
+  sendToRenderer(TELEMETRY_CHANNEL, telemetry.status());
 }
 
 const historyDeletion = new HistoryDeletion(() => history, (scope, ids) => {
@@ -199,10 +207,38 @@ ipcMain.handle('readout:history-delete-prepare', (event, input) => historyReques
 ipcMain.handle('readout:history-delete-confirm', (event, input) => historyRequest(event, () => historyDeletion.confirm(fieldOf(input, 'token'), fieldOf(input, 'typed'))));
 ipcMain.handle('readout:history-delete-cancel', (event, token) => historyRequest(event, () => { historyDeletion.cancel(token); return {}; }));
 
+ipcMain.handle('readout:telemetry-set-consent', (event, input) => historyRequest(event, () => {
+  if (!telemetry) throw new Error('Telemetry is unavailable.');
+  const optIn = fieldOf(input, 'optIn');
+  if (typeof optIn !== 'boolean') throw new Error('Invalid consent choice.');
+  const backfill = fieldOf(input, 'backfill') === true;
+  const status = telemetry.setConsent(optIn, { backfill, existingRuns: history.runs });
+  sendTelemetry();
+  if (optIn) {
+    void telemetry.flushQueue().then(() => sendTelemetry()).catch(() => {});
+  }
+  return { status };
+}));
+
+ipcMain.handle('readout:telemetry-delete-runs', async (event) => {
+  const allowed = historyRequest(event, () => ({ allowed: true }));
+  if (!allowed.ok) return allowed;
+  if (!telemetry) return { ok: false, error: 'Telemetry is unavailable.' };
+  const result = await telemetry.deleteUploadedRuns();
+  sendTelemetry();
+  return result;
+});
+
 function recordRun(frame: SidecarFrame): void {
   if (!('run_summary' in frame) || !frame.run_summary || HISTORY_PATH === null) return;
   try {
-    if (appendRun(HISTORY_PATH, history, frame.run_summary)) sendHistory();
+    if (appendRun(HISTORY_PATH, history, frame.run_summary)) {
+      sendHistory();
+      if (telemetry && telemetry.enqueueRun(frame.run_summary)) {
+        sendTelemetry();
+        void telemetry.flushQueue().then(() => sendTelemetry()).catch(() => {});
+      }
+    }
   } catch (err) {
     console.error('[main] run not saved to history:', errorMessage(err));
   }
@@ -417,6 +453,7 @@ async function createWindow(): Promise<void> {
     flushPendingSends();
     sendUpdate();
     sendHistory();
+    sendTelemetry();
     sendToRenderer(ASSETS_CHANNEL, cachedTables);
     sendWindowState();
   });
@@ -459,6 +496,17 @@ if (!gotLock) {
     } catch (err) {
       console.error('[main] run history unreadable:', errorMessage(err));
     }
+    telemetry = new TelemetryManager({
+      dataDir: app.getPath('userData'),
+      historyFile: HISTORY_PATH,
+      appVersion: app.getVersion(),
+      fetchImpl: (url, init) => net.fetch(url, init),
+      getObjectKeys: () => {
+        const keys = fieldOf(cachedTables, 'OBJECT_KEYS');
+        return keys && typeof keys === 'object' ? keys as Record<string, string> : {};
+      },
+    });
+    void telemetry.flushQueue().then(() => sendTelemetry()).catch(() => {});
     protocol.handle('asset', serveAsset);
     sendCachedTables();
     sidecar.start();

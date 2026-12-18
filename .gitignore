@@ -127,6 +127,9 @@
 /app/update.js
 /app/update.js.map
 /app/update.d.ts
+/app/telemetry.js
+/app/telemetry.js.map
+/app/telemetry.d.ts
 
 # Electron shell, ported to TypeScript.
 /app/sidecar.js

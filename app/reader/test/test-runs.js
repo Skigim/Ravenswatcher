@@ -125,11 +125,18 @@ function testRecord() {
 }
 
 function testTalents() {
+  assert.strictEqual(
+    runs.formatGuid('1a9593363373f04f83d18345aa3bf583'),
+    '3693951a-7333-4ff0-83d1-8345aa3bf583',
+    'formatGuid swaps little-endian groups 1-3 to canonical hyphenated lowercase',
+  );
+  assert.throws(() => runs.formatGuid('not-a-guid'), /invalid memory-order GUID/);
+
   let f = runFixture();
-  assert.deepStrictEqual(talentsOf(f).map(t => [t.name, t.rarity, t.rarity_code, t.key]), [
-    ['Talent Épic', 'Epic', 2, 'Skill_Fixture_2'],
-    ['Talent 1', 'Common', 0, 'Skill_Fixture_1'],
-    ['Delegated Ultimate', 'Ultimate', 4, 'Skill_Fixture_3'],
+  assert.deepStrictEqual(talentsOf(f).map(t => [t.name, t.rarity, t.rarity_code, t.key, t.guid]), [
+    ['Talent Épic', 'Epic', 2, 'Skill_Fixture_2', '02020202-0202-0202-0202-020202020202'],
+    ['Talent 1', 'Common', 0, 'Skill_Fixture_1', '01010101-0101-0101-0101-010101010101'],
+    ['Delegated Ultimate', 'Ultimate', 4, 'Skill_Fixture_3', '03030303-0303-0303-0303-030303030303'],
   ], 'selected order, not persistent order; the unchosen Common is left out');
 
   f = runFixture(); f.i32(f.heroPersistent + 0xF0, 0);
