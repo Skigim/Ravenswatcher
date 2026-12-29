@@ -11,13 +11,17 @@
 //
 // - sandman.readOffers() off a cached, validated controller costs 0.02 ms
 //   (2 ms for 100 calls). It is effectively free and can be polled at 100 ms.
-// - sandman.findController() costs ~1.0 s (888 / 1048 / 1026 ms). It is a
+// - sandman.findControllers() costs ~1.0 s (888 / 1048 / 1026 ms). It is a
 //   heap pointer scan and must never run in the hot loop.
 // - The controller instance persists while the shop is shut. Three scans
 //   taken with the shop closed all returned the same address, 0x2050f7c6d58,
 //   and readOffers against it returned null only because no slot was bound to
-//   an item. So the controller is found once per process, not once per shop
-//   visit, and the cache survives between visits.
+//   an item. So the scan is not repeated per shop visit, and the cache
+//   survives between visits.
+// - A hit is not proof of a controller: the RSMM mod loader's DLL holds the
+//   same vtable pointer (see findControllers). So every hit is kept, the offers
+//   come from whichever one has them, and a shop that stays open without a
+//   read triggers a new scan, in case the controller was built after the last.
 //
 // Running on its own thread at SANDMAN_POLL_MS = 100 ms with a cached
 // controller consumes ~0.02% of a core, is never blocked by the 5 s heap sweep,
@@ -79,7 +83,7 @@ export async function runWorker(pid: number, base: number): Promise<void> {
   let lastPostedStatus: SandmanStatus = 'pending';
   let firstOpenWithoutRead: number | null = null;
 
-  let cachedController: number | null = null;
+  let candidates: readonly number[] = [];
   let lastControllerScan = 0;
 
   const sandmanVtables: sandman.SandmanVtables = {};
@@ -134,35 +138,33 @@ export async function runWorker(pid: number, base: number): Promise<void> {
         }
       }
 
-      // Validating the cache costs one pointer read; finding the controller
+      // Validating the cache costs one pointer read per candidate; finding them
       // costs ~1.0 s. So the cache is checked every tick and the scan is
       // rate-limited to CONTROLLER_RESCAN_MS -- a scan per tick would peg a
       // core and still answer no faster.
-      if (cachedController !== null) {
-        let vt: number | null = null;
+      const { controllerVt } = resolvedVtables;
+      candidates = candidates.filter((addr) => {
         try {
-          vt = proc.readPtr(cachedController);
+          return proc.readPtr(addr) === controllerVt;
         } catch {
-          vt = null;
+          return false;
         }
-        if (vt !== resolvedVtables.controllerVt) {
-          cachedController = null;
+      });
+
+      const scanNow = Date.now();
+      const openWithoutReadMs = firstOpenWithoutRead !== null ? scanNow - firstOpenWithoutRead : 0;
+      if (sandman.controllerRescanDue(
+        candidates.length, openWithoutReadMs, scanNow - lastControllerScan, CONTROLLER_RESCAN_MS)) {
+        try {
+          candidates = sandman.findControllers(proc, controllerVt);
+        } catch {
+          candidates = [];
         }
+        // Stamped after the scan, so the interval is idle time between scans.
+        lastControllerScan = Date.now();
       }
 
-      if (cachedController === null) {
-        const now = Date.now();
-        if (now - lastControllerScan >= CONTROLLER_RESCAN_MS) {
-          lastControllerScan = now;
-          try {
-            cachedController = sandman.findController(proc, resolvedVtables.controllerVt);
-          } catch {
-            cachedController = null;
-          }
-        }
-      }
-
-      if (cachedController === null) {
+      if (candidates.length === 0) {
         // A tick with no valid controller posts nothing and falls through to the sleep.
         await control.wait(SANDMAN_POLL_MS);
         continue;
@@ -172,7 +174,7 @@ export async function runWorker(pid: number, base: number): Promise<void> {
       // detached process look identical from the panel.
       let offersRead: readonly SandmanOffer[] | null = null;
       try {
-        offersRead = sandman.readOffers(proc, resolvedVtables, cachedController);
+        offersRead = sandman.readOffersFromAny(proc, resolvedVtables, candidates);
       } catch (e) {
         post({
           type: 'diagnostic',

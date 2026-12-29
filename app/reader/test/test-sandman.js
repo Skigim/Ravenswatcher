@@ -4,6 +4,7 @@
 // - Name listener dereferencing (+0x168) and fallback (+0x148)
 // - Price listener direct int32 reading (+0x1e8) and zero invariant
 // - Candidate item validation via vtable check (bench script improvement)
+// - False controller hits, and when they are worth another scan
 // - Grouping viewers by owning entity resource reference (oCEntity+0x38)
 // - Filtering dead pooled cells (+0x2b8=1, +0x2f8=1 vs 3 and 6)
 // - Deterministic sorting by viewer address
@@ -11,6 +12,7 @@
 // - Offer retention across shop open/close, and the run-end clear
 
 const sandman = require('../sandman');
+const { CONTROLLER_RESCAN_MS } = require('../sandman-worker');
 const { Reader } = require('../reader');
 const {
   nextSandmanStatus, SANDMAN_FAIL_MS, offersChanged,
@@ -307,6 +309,77 @@ function testControllerSlotReadoutAndPurchasedState() {
   check('readOffers returns null when all slots are unbound', emptyOffers === null);
 }
 
+// Live on 2026-12-29 the scan had three hits: the real controller and two copies
+// of its vtable pointer inside the RSMM loader's winhttp.dll. The worker cached
+// a copy, which passes the vtable check forever, and the open shop was reported
+// as unreadable.
+function testFalseControllers() {
+  console.log('\n--- test-sandman: false controller hits ---');
+
+  const CONTROLLER_VT = 0x7ff79cee4000;
+  const MAGICAL_OBJ_VT = 0x7ff79cebc638;
+  const vtables = { controllerVt: CONTROLLER_VT, magicalObjectVt: MAGICAL_OBJ_VT };
+  const REAL = 0x200000;
+  const FALSE_A = 0x210000; // followed by unrelated non-null data
+  const FALSE_B = 0x220000; // followed by zeros
+
+  const proc = new MockMemoryProc();
+  for (const addr of [REAL, FALSE_A, FALSE_B]) proc.writeU64(addr, CONTROLLER_VT);
+  for (let i = 0; i < sandman.SLOT_COUNT; i++) {
+    const slot = i * sandman.CONTROLLER_SLOT_STRIDE + sandman.CONTROLLER_SLOTS_OFFSET;
+    proc.writeU64(FALSE_A + slot + sandman.SLOT_NAV_OFFSET, 0x4);
+    proc.writeU64(FALSE_A + slot + sandman.SLOT_VIEWER_OFFSET, 0x300000 + i * 0x1000);
+    proc.writeU64(0x300000 + i * 0x1000 + sandman.VIEWER_MAGICAL_OBJECT_OFFSET, 0x310000);
+  }
+
+  check('no candidates reads null', sandman.readOffersFromAny(proc, vtables, []) === null);
+  check('false hits alone read null',
+    sandman.readOffersFromAny(proc, vtables, [FALSE_A, FALSE_B]) === null);
+  check('a real controller with its shop shut reads null',
+    sandman.readOffersFromAny(proc, vtables, [REAL, FALSE_A, FALSE_B]) === null);
+
+  // Bind one item to the real controller: the shop opens.
+  const ITEM = 0x400000;
+  const VIEWER = 0x500000;
+  proc.writeU64(ITEM, MAGICAL_OBJ_VT);
+  proc.writeU64(ITEM + sandman.MAGICAL_OBJECT_NAME_OFFSET, ITEM + 0x500);
+  proc.writeU64(ITEM + 0x500 + sandman.LISTENER_PAYLOAD_OFFSET, ITEM + 0x600);
+  proc.writeLatin1String(ITEM + 0x600, 'Star Fragment');
+  proc.writeU64(VIEWER + sandman.VIEWER_MAGICAL_OBJECT_OFFSET, ITEM);
+  proc.writeU64(REAL + sandman.CONTROLLER_SLOTS_OFFSET + sandman.SLOT_VIEWER_OFFSET, VIEWER);
+
+  for (const [where, order] of [
+    ['before', [REAL, FALSE_A, FALSE_B]],
+    ['between', [FALSE_A, REAL, FALSE_B]],
+    ['after', [FALSE_A, FALSE_B, REAL]],
+  ]) {
+    const offers = sandman.readOffersFromAny(proc, vtables, order);
+    check(`offers come from the real controller when it sits ${where} the false hits`,
+      offers !== null && offers[0].name === 'Star Fragment');
+  }
+
+  // findControllers must report every hit, not settle on one.
+  const heap = Buffer.alloc(0x1000);
+  for (const off of [0x100, 0x800, 0xf00]) heap.writeBigUInt64LE(BigInt(CONTROLLER_VT), off);
+  const source = {
+    *regions() { yield [0x10000, heap.length]; },
+    readInto(addr, dst, size) { return heap.copy(dst, 0, addr - 0x10000, addr - 0x10000 + size); },
+    readPtr(addr) { return Number(heap.readBigUInt64LE(addr - 0x10000)); },
+  };
+  check('findControllers returns every hit in address order',
+    sandman.findControllers(source, CONTROLLER_VT).join() === [0x10100, 0x10800, 0x10f00].join());
+
+  const due = sandman.controllerRescanDue;
+  check('rescan: due with no candidates', due(0, 0, 2000, 2000) === true);
+  check('rescan: never inside the interval', due(0, 9999, 1999, 2000) === false);
+  check('rescan: a shut shop with candidates never asks', due(2, 0, 999999, 2000) === false);
+  check('rescan: an open shop gets a moment to build its cells', due(2, 1999, 999999, 2000) === false);
+  check('rescan: due once an open shop has gone a full interval unread',
+    due(2, 2000, 2000, 2000) === true);
+  check('rescan: comes well before the panel reports a fault',
+    CONTROLLER_RESCAN_MS * 2 < SANDMAN_FAIL_MS);
+}
+
 function testReaderIntegration() {
   console.log('\n--- test-sandman: Reader accessors and message contracts ---');
 
@@ -584,6 +657,7 @@ function main() {
   testVtableResolution();
   testNameAndPriceReading();
   testControllerSlotReadoutAndPurchasedState();
+  testFalseControllers();
   testReaderIntegration();
   testRetention();
   testOffersChanged();

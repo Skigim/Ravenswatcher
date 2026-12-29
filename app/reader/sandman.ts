@@ -110,16 +110,31 @@ export function resolveVtables(
 }
 
 /**
- * Find the single live oCDtEntityCpntSandmanMenuUiController instance.
+ * Every address holding the controller's vtable pointer, in ascending order.
+ *
+ * The game has one live controller, but a hit is not proof of being it. With
+ * the RSMM mod loader installed (its winhttp.dll sits in the game folder), the
+ * loader's own writable data holds the same pointer. Measured live on
+ * 2026-12-29: three hits, the real controller on the heap at 0x125d5ab86f8 and
+ * two inside that DLL. The DLL's copies are there from launch and never
+ * change, so a scan that runs before the controller exists finds only them,
+ * and checking the vtable again later cannot tell them apart.
  */
+export function findControllers(
+  proc: ScanSource,
+  controllerVt: number,
+): number[] {
+  const hits = scanPointers(proc, [controllerVt], { writableOnly: true });
+  return ((hits.get(controllerVt) ?? []) as (number | [number, number])[])
+    .map(h => (Array.isArray(h) ? h[0] : h));
+}
+
+/** The first hit of findControllers. See there for why it may not be the real one. */
 export function findController(
   proc: ScanSource,
   controllerVt: number,
 ): number | null {
-  const hits = scanPointers(proc, [controllerVt], { writableOnly: true });
-  const list = ((hits.get(controllerVt) ?? []) as (number | [number, number])[])
-    .map(h => (Array.isArray(h) ? h[0] : h));
-  return list[0] ?? null;
+  return findControllers(proc, controllerVt)[0] ?? null;
 }
 
 /**
@@ -245,6 +260,42 @@ export function readOffers(
   if (boundCount === 0) return null;
 
   return offers;
+}
+
+/**
+ * Read the offers from whichever candidate has them, or null if none does.
+ *
+ * Bound items are the only evidence used to tell the real controller from a
+ * false hit: they are what the shop is, and a shut shop has none to judge by.
+ */
+export function readOffersFromAny(
+  proc: SandmanSource,
+  vtables: ResolvedVtables,
+  candidates: readonly number[],
+): SandmanOffer[] | null {
+  for (const addr of candidates) {
+    const offers = readOffers(proc, vtables, addr);
+    if (offers !== null) return offers;
+  }
+  return null;
+}
+
+/**
+ * Is another controller scan worth its ~1.0 s?
+ *
+ * Yes with no candidate at all, and yes when the shop has been open for a full
+ * interval without any candidate reading: the real controller was then built
+ * after the last scan. A shut shop never asks for one, because nothing can be
+ * read from it either way.
+ */
+export function controllerRescanDue(
+  candidateCount: number,
+  openWithoutReadMs: number,
+  sinceScanMs: number,
+  intervalMs: number,
+): boolean {
+  if (sinceScanMs < intervalMs) return false;
+  return candidateCount === 0 || openWithoutReadMs >= intervalMs;
 }
 
 // The cells take a moment to build when the shop opens, so early empty reads
